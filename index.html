@@ -138,6 +138,20 @@
         outline: 2px solid orange;
         outline-offset: 3px;
       }
+      #phases button {
+  flex: 1;
+  font-size: 13px;
+  padding: 12px 6px;
+  min-height: 48px;
+}
+
+@media (max-width: 480px) {
+  #phases {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+}
     </style>
   </head>
 
@@ -161,12 +175,12 @@
     </main>
     <script>
       const state = {
-        rotation: 0,
-        libero: true,
-        situation: "receive",
-        phase: "start",
-        focus: null,
-      };
+          rotation: 0,
+          libero: true,
+          situation: "receive",
+          phase: "initial",
+          focus: null,
+        };
       const colors = {
         Z: "#e6a323",
         D1: "#397bd5",
@@ -380,7 +394,8 @@
           state.situation,
           (v) => {
             state.situation = v;
-            state.phase = "start";
+            state.phase = v === "receive" ? "initial" : "start";
+            state.focus = null;
           },
         );
         buttons(
@@ -389,18 +404,26 @@
           state.rotation,
           (v) => {
             state.rotation = v;
-            state.phase = "start";
+            state.phase =
+              state.situation === "receive" ? "initial" : "start";
             state.focus = null;
           },
         );
         buttons(
           "phases",
-          [
-            ["start", "Старт"],
-            ["move", "Переміщення"],
-            ["end", "Після"],
-          ],
-          state.phase,
+          state.situation === "receive"
+            ? [
+              ["initial", "Наші позиції"],
+              ["start", "Позиції на прийомі"],
+              ["move", "Переміщення"],
+              ["end", "Після"],
+            ]
+            : [
+              ["start", "Старт"],
+              ["move", "Переміщення"],
+              ["end", "Після"],
+            ],
+          state.phase === "play" ? "move" : state.phase,
           (v) => (state.phase = v),
         );
         const scenario = tactics[state.situation]?.[state.rotation];
@@ -420,6 +443,7 @@
             role,
             shown,
             zone: zone + 1,
+            initialPosition: positions[zone],
             from: customStart?.[role] || positions[zone],
             to: scenario?.[role] || positions[zone],
           };
@@ -447,9 +471,11 @@
           }
         for (const p of players) {
           const [x, y] =
-            (state.phase === "end" || state.phase === "play") && scenario
-              ? p.to
-              : p.from;
+            state.phase === "initial"
+              ? p.initialPosition
+              : (state.phase === "end" || state.phase === "play") && scenario
+                ? p.to
+                : p.from;
           html += `<g ${state.phase === "play" ? `transform="translate(${p.from[0] - x} ${p.from[1] - y})"` : ""} class="player ${state.focus && state.focus !== p.shown ? "muted" : ""}" data-role="${p.shown}" tabindex="0" role="button" aria-label="${full[p.shown]}"><circle cx="${x}" cy="${y}" r="22" fill="${colors[p.shown]}"/><text x="${x}" y="${y}">${names[p.shown]}</text>${state.phase === "play" ? `<animateTransform
   attributeName="transform"
   type="translate"
@@ -505,7 +531,21 @@
 
         const middle = state.libero ? "Ліберо" : "ЦБ2";
 
-        if (confirmed) {
+        if (state.phase === "initial") {
+          const orderedPlayers = [...players].sort(
+            (a, b) => a.zone - b.zone
+          );
+
+          document.getElementById("note").textContent =
+            `Розстановка №${state.rotation + 1}. ` +
+            "Початкові позиції гравчинь за номерами зон: " +
+            orderedPlayers
+              .map((p) => `${p.zone} — ${full[p.shown]}`)
+              .join("; ") +
+            ". Натисніть «Позиції на прийомі», щоб побачити, " +
+            "як потрібно розташуватися перед подачею суперника.";
+
+        } else if (confirmed) {
           const descriptions = {
             start:
               `ДГ та ЦБ1 стоять біля лівого краю сітки в зоні 4.
