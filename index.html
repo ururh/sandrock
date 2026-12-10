@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sandrock — 5–1</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: #202020;
+        color: #eee;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+
+      main {
+        max-width: 780px;
+        margin: auto;
+        padding: 16px;
+      }
+
+      h1 {
+        font-size: 24px;
+        margin: 0 0 4px;
+      }
+
+      p {
+        color: #bbb;
+        line-height: 1.5;
+      }
+
+      label {
+        display: block;
+        color: #aaa;
+        font-size: 13px;
+        margin: 16px 0 10px;
+      }
+
+      nav {
+        display: flex;
+        gap: 5px;
+        margin: 12px 0;
+        flex-wrap: wrap;
+      }
+
+      button {
+        flex: 1;
+        border: 1px solid #555;
+        border-radius: 24px;
+        background: transparent;
+        color: #bbb;
+        padding: 10px 8px;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button.active {
+        background: #eee;
+        color: #222;
+        border-color: #eee;
+      }
+
+      #phases button {
+        border: 0;
+        border-radius: 8px;
+      }
+
+      #phases button.active {
+        background: #383838;
+        color: white;
+      }
+
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+
+      .player {
+        cursor: pointer;
+        transition: opacity 0.2s;
+      }
+
+      .player circle {
+        stroke: #fff;
+        stroke-width: 2;
+      }
+
+      .player text {
+        fill: white;
+        font-weight: 700;
+        font-size: 15px;
+        text-anchor: middle;
+        dominant-baseline: central;
+        pointer-events: none;
+      }
+
+      .muted {
+        opacity: 0.25;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .legend button {
+        flex: 0 1 auto;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+
+      #note {
+        padding: 12px;
+        background: #2c2c2c;
+        border-radius: 10px;
+        font-size: 14px;
+      }
+
+      button:focus-visible,
+      .player:focus-visible {
+        outline: 2px solid orange;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <main>
+      <h1>Sandrock</h1>
+      <p>Волейбольна розстановка 5–1</p>
+      <nav id="mode"></nav>
+      <nav id="situation"></nav>
+      <label>Розстановка</label>
+      <nav id="rotations"></nav>
+      <nav id="phases"></nav>
+      <nav><button id="play">▶ Відтворити переміщення</button></nav>
+      <svg
+        id="court"
+        viewBox="0 0 360 385"
+        aria-label="Волейбольний майданчик"
+      ></svg>
+      <nav id="legend" class="legend"></nav>
+      <p id="note"></p>
+    </main>
+    <script>
+      const state = {
+        rotation: 0,
+        libero: true,
+        situation: "receive",
+        phase: "start",
+        focus: null,
+      };
+      const colors = {
+        Z: "#e6a323",
+        D1: "#397bd5",
+        D2: "#397bd5",
+        C1: "#29966b",
+        C2: "#29966b",
+        DG: "#9360cb",
+        L: "#d95363",
+      };
+      const names = {
+        Z: "З",
+        D1: "Д1",
+        D2: "Д2",
+        C1: "Ц1",
+        C2: "Ц2",
+        DG: "ДГ",
+        L: "Л",
+      };
+      const full = {
+        Z: "Зв’язуюча",
+        D1: "Догравальниця 1",
+        D2: "Догравальниця 2",
+        C1: "ЦБ1",
+        C2: "ЦБ2",
+        DG: "Діагональна",
+        L: "Ліберо",
+      };
+      // Індекси відповідають зонам 1–6. Перехід за годинниковою стрілкою.
+      const initial = ["Z", "D1", "C1", "DG", "D2", "C2"];
+     const positions = [
+        [288, 282],
+        [288, 108],
+        [180, 108],
+        [72, 108],
+        [72, 282],
+        [180, 282],
+      ];
+
+      // Початкові позиції гравчинь
+      const startPositions = {
+        receive: {
+          // Розстановка №1
+          0: {
+            Z: [315, 285],
+            D1: [288, 230],
+            C1: [95, 65],
+            DG: [45, 65],
+            D2: [72, 260],
+            C2: [180, 260],
+          },
+          // Розстановка №2
+          1: {
+            Z: [270, 125],
+            D1: [295, 280],
+            C1: [305, 65],
+            DG: [238, 65],
+            D2: [65, 225],
+            C2: [175, 280],
+          },
+          // Розстановка №3
+          2: {
+            Z: [70, 125],
+            D1: [190, 285],
+            C1: [290, 280],
+            DG: [295, 65],
+            D2: [100, 250],
+            C2: [50, 65],
+          },
+          3: {
+            Z: [45, 100],
+            D1: [180, 280],
+            C1: [285, 250],
+            DG: [315, 300],
+            D2: [75, 250],
+            C2: [75, 65],
+          },
+          4: {
+            Z: [255, 65],
+            D1: [72, 225],
+            C1: [165, 265],
+            DG: [190, 315],
+            D2: [288, 265],
+            C2: [310, 65],
+          },
+          5: {
+            Z: [288, 108],
+            D1: [90, 225],
+            C1: [72, 108],
+            DG: [72, 282],
+            D2: [180, 282],
+            C2: [288, 282],
+          },
+        },
+        serve: {},
+      };
+      // Робочі позиції: ЦБ/Л — 5, Д — 6, З/ДГ — 1 на задній лінії.
+      // Кожен сценарій можна незалежно редагувати в tactics.receive або tactics.serve.
+      const tactics = { receive: {}, serve: {} };
+      for (let rotation = 0; rotation < 6; rotation++) {
+        for (const situation of ["receive", "serve"]) {
+          const scenario = {};
+          initial.forEach((role, i) => {
+            const zone = (i - rotation + 6) % 6;
+            const back = [0, 4, 5].includes(zone);
+            if (back) {
+              scenario[role] =
+                role === "Z" && situation === "receive"
+                  ? [240, 46]
+                  : role.startsWith("C")
+                    ? [72, 282]
+                    : role.startsWith("D") && role !== "DG"
+                      ? [180, 282]
+                      : [288, 282];
+            } else {
+              scenario[role] =
+                role === "Z"
+                  ? [240, 46]
+                  : role === "DG"
+                    ? [288, 108]
+                    : role.startsWith("C")
+                      ? [180, 108]
+                      : [72, 108];
+            }
+          });
+          if (rotation === 0 && situation === "receive") {
+            scenario.DG = [72, 108];
+            scenario.D1 = [288, 108];
+          }
+          tactics[situation][rotation] = scenario;
+        }
+      }
+      tactics.receive[1] = {
+          Z: [240, 46],
+          D1: [180, 282],
+          C1: [180, 108],
+          DG: [288, 108],
+          D2: [72, 108],
+          C2: [72, 282],
+        };
+        // Розстановка №3 — робочі позиції після прийому
+          tactics.receive[2] = {
+            Z: [240, 46],
+            D1: [180, 282],
+            C1: [72, 282],
+            DG: [288, 108],
+            D2: [72, 108],
+            C2: [180, 108],
+          };
+          // Розстановка №4 — робочі позиції після прийому
+            tactics.receive[3] = {
+              Z: [240, 46],
+              D1: [180, 282],
+              C1: [72, 282],
+              DG: [288, 282],
+              D2: [72, 108],
+              C2: [180, 108],
+            };
+            // Розстановка №5 — робочі позиції після прийому
+              tactics.receive[4] = {
+                Z: [240, 46],
+                D1: [72, 108],
+                C1: [72, 282],
+                DG: [288, 282],
+                D2: [180, 282],
+                C2: [180, 108],
+              };
+              // Розстановка №6 — робочі позиції після прийому
+                tactics.receive[5] = {
+                  Z: [240, 46],
+                  D1: [72, 108],
+                  C1: [180, 108],
+                  DG: [288, 282],
+                  D2: [180, 282],
+                  C2: [72, 282],
+                };
+      // Приклад ручного корегування: tactics.receive[1].Z = [240,46];
+      function buttons(id, items, value, change) {
+        const el = document.getElementById(id);
+        el.replaceChildren();
+        for (const [key, label] of items) {
+          const b = document.createElement("button");
+          b.textContent = label;
+          b.classList.toggle("active", key === value);
+          b.setAttribute("aria-pressed", key === value);
+          b.onclick = () => {
+            change(key);
+            render();
+          };
+          el.append(b);
+        }
+      }
+      function render() {
+        buttons(
+          "mode",
+          [
+            [true, "З ліберо"],
+            [false, "Без ліберо"],
+          ],
+          state.libero,
+          (v) => {
+            state.libero = v;
+            state.focus = null;
+          },
+        );
+        buttons(
+          "situation",
+          [
+            ["receive", "Прийом"],
+            ["serve", "Наша подача"],
+          ],
+          state.situation,
+          (v) => {
+            state.situation = v;
+            state.phase = "start";
+          },
+        );
+        buttons(
+          "rotations",
+          Array.from({ length: 6 }, (_, i) => [i, String(i + 1)]),
+          state.rotation,
+          (v) => {
+            state.rotation = v;
+            state.phase = "start";
+            state.focus = null;
+          },
+        );
+        buttons(
+          "phases",
+          [
+            ["start", "Старт"],
+            ["move", "Переміщення"],
+            ["end", "Після"],
+          ],
+          state.phase,
+          (v) => (state.phase = v),
+        );
+        const scenario = tactics[state.situation]?.[state.rotation];
+
+        const customStart =
+          startPositions[state.situation]?.[state.rotation];
+
+        const players = initial.map((role, i) => {
+          const zone = (i - state.rotation + 6) % 6;
+
+          const shown =
+            state.libero && [0, 4, 5].includes(zone) && role.startsWith("C")
+              ? "L"
+              : role;
+
+          return {
+            role,
+            shown,
+            zone: zone + 1,
+            from: customStart?.[role] || positions[zone],
+            to: scenario?.[role] || positions[zone],
+          };
+        });
+        const svg = document.getElementById("court");
+        let html = `<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="white"/></marker></defs><text x="180" y="15" fill="#eee" text-anchor="middle" font-size="10">СІТКА</text><rect x="18" y="24" width="324" height="324" fill="#cc9565"/><rect x="18" y="24" width="324" height="108" fill="#dfad7d"/><path d="M18 24H342V348H18Z M18 132H342" fill="none" stroke="white" stroke-width="2.5"/><path d="M8 24H352" stroke="#eee" stroke-width="5"/>`;
+        positions.forEach(
+          ([x, y], i) =>
+            (html += `<text x="${x}" y="${[0, 4, 5].includes(i) ? 338 : 48}" text-anchor="middle" fill="#fff" opacity=".8" font-size="13">${i + 1}</text>`),
+        );
+        if (state.phase === "move" && scenario)
+          for (const p of players) {
+            if (state.focus && state.focus !== p.shown) continue;
+            const [x, y] = p.from,
+              [a, b] = p.to;
+            if (x === a && y === b) continue;
+            const bend = p.role.startsWith("C")
+              ? 28
+              : p.role.startsWith("D")
+                ? -28
+                : 12;
+            const mx = (x + a) / 2,
+              my = (y + b) / 2 + bend;
+            html += `<path d="M${x} ${y} Q${mx} ${my} ${a} ${b}" stroke="white" stroke-width="2.5" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow)"/><circle cx="${a}" cy="${b}" r="20" fill="none" stroke="${colors[p.shown]}" stroke-width="2.5" stroke-dasharray="4 3"/>`;
+          }
+        for (const p of players) {
+          const [x, y] =
+            (state.phase === "end" || state.phase === "play") && scenario
+              ? p.to
+              : p.from;
+          html += `<g ${state.phase === "play" ? `transform="translate(${p.from[0] - x} ${p.from[1] - y})"` : ""} class="player ${state.focus && state.focus !== p.shown ? "muted" : ""}" data-role="${p.shown}" tabindex="0" role="button" aria-label="${full[p.shown]}"><circle cx="${x}" cy="${y}" r="22" fill="${colors[p.shown]}"/><text x="${x}" y="${y}">${names[p.shown]}</text>${state.phase === "play" ? `<animateTransform
+  attributeName="transform"
+  type="translate"
+  from="${p.from[0] - x} ${p.from[1] - y}"
+  to="0 0"
+  dur="5s"
+  calcMode="spline"
+  keyTimes="0;1"
+  keySplines="0.42 0 0.58 1"
+  fill="freeze"
+/>` : ""}</g>`;
+        }
+        svg.innerHTML = html;
+        svg.querySelectorAll(".player").forEach((g) => {
+          const click = () => {
+            state.focus =
+              state.focus === g.dataset.role ? null : g.dataset.role;
+            render();
+          };
+          g.onclick = click;
+          g.onkeydown = (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              click();
+            }
+          };
+        });
+        buttons(
+          "legend",
+          [[null, "Усі"], ...players.map((p) => [p.shown, full[p.shown]])],
+          state.focus,
+          (v) => (state.focus = v),
+        );
+        const zoneName = ([x, y]) =>
+          y < 80
+            ? "до сітки (між 2 і 3)"
+            : y < 132
+              ? x < 120
+                ? "4"
+                : x < 220
+                  ? "3"
+                  : "2"
+              : x < 120
+                ? "5"
+                : x < 220
+                  ? "6"
+                  : "1";
+        const changes = players.filter((p) =>
+          p.from.some((v, i) => v !== p.to[i]),
+        );
+        const confirmed =
+          state.rotation === 0 && state.situation === "receive";
+
+        const middle = state.libero ? "Ліберо" : "ЦБ2";
+
+        if (confirmed) {
+          const descriptions = {
+            start:
+              `ДГ та ЦБ1 стоять біля лівого краю сітки в зоні 4.
+       ДГ стоїть лівіше ЦБ1.
+       Д1 прикриває зв’язуючу.
+       Д2, ${middle} та Д1 приймають подачу.
+       Зв’язуюча стоїть позаду Д1.`,
+
+            move:
+              `Зв’язуюча виходить між зонами 2 та 3.
+       ДГ залишається в зоні 4.
+       ЦБ1 зміщується в зону 3.
+       Д1 виходить на атаку в зону 2.
+       ${middle} переходить у зону 5.
+       Д2 переходить у зону 6.`,
+
+            end:
+              `ДГ атакує із зони 4.
+       ЦБ1 атакує із зони 3.
+       Д1 атакує із зони 2.
+       ${middle} грає в зоні 5.
+       Д2 грає в зоні 6.
+       Зв’язуюча виконує передачу.`,
+          };
+
+          document.getElementById("note").textContent =
+            descriptions[state.phase === "play" ? "move" : state.phase];
+
+        } else if (
+          state.rotation === 1 &&
+          state.situation === "receive"
+        ) {
+          const middle = state.libero ? "Ліберо" : "ЦБ2";
+
+          const descriptions = {
+            start:
+              `ДГ, ЦБ1 та зв’язуюча утворюють трикутник
+       біля правого краю сітки в зоні 2.
+       ДГ стоїть лівіше ЦБ1.
+       Зв’язуюча стоїть позаду ДГ.
+       Д2 приймає в зоні 5,
+       ${middle} приймає ближче до зони 6,
+       Д1 приймає в зоні 1.
+       Д2 повинна стояти ближче до сітки,
+       ніж ${middle}.`,
+
+            move:
+              `Зв’язуюча виходить між зонами 2 та 3.
+       ДГ зміщується в зону 2.
+       ЦБ1 переходить у зону 3.
+       Д2 виходить на атаку в зону 4.
+       ${middle} переходить у зону 5.
+       Д1 переходить у зону 6.`,
+
+            end:
+              `Д2 атакує із зони 4.
+       ЦБ1 атакує із зони 3.
+       ДГ атакує із зони 2.
+       ${middle} грає в зоні 5.
+       Д1 грає в зоні 6.
+       Зв’язуюча виконує передачу.`,
+          };
+
+          document.getElementById("note").textContent =
+            descriptions[
+            state.phase === "play" ? "move" : state.phase
+            ];
+
+        } else if (
+          state.rotation === 2 &&
+          state.situation === "receive"
+        ) {
+          const middle = state.libero ? "Ліберо" : "ЦБ1";
+
+          const descriptions = {
+            start:
+              `Зв’язуюча стоїть позаду ЦБ2.
+       ЦБ2 стоїть лівіше Д2.
+       Д2 стоїть лівіше ДГ.
+       ДГ розташовується біля сітки в зоні 2.
+       Д2 приймає лівіше центру майданчика,
+       Д1 приймає в зоні 6,
+       ${middle} приймає в зоні 1.
+       Зв’язуюча повинна стояти лівіше Д1.
+       Д2 повинна стояти ближче до сітки, ніж Д1.`,
+
+            move:
+              `Зв’язуюча виходить між зонами 2 та 3.
+       ЦБ2 зміщується до центру сітки.
+       ДГ залишається в зоні 2.
+       Д2 виходить на атаку в зону 4.
+       ${middle} переходить із зони 1 у зону 5.
+       Д1 залишається в зоні 6.`,
+
+            end:
+              `Д2 атакує із зони 4.
+       ЦБ2 атакує із зони 3.
+       ДГ атакує із зони 2.
+       ${middle} грає в зоні 5.
+       Д1 грає в зоні 6.
+       Зв’язуюча виконує передачу.`,
+          };
+
+          document.getElementById("note").textContent =
+            descriptions[
+            state.phase === "play" ? "move" : state.phase
+            ];
+
+        } else if (
+          state.rotation === 3 &&
+          state.situation === "receive"
+        ) {
+          const middle = state.libero ? "Ліберо" : "ЦБ1";
+
+          const descriptions = {
+            start:
+              `Зв’язуюча та ЦБ2 стоять разом біля лівого
+       краю сітки в зоні 4.
+       Зв’язуюча стоїть лівіше ЦБ2.
+       Д2 зміщується на прийом у зону 5.
+       Д1 зміщується на прийом у зону 6.
+       ${middle} зміщується праворуч та закриває
+       діагональну на прийомі.
+       ДГ не бере участі в прийомі.
+       Д2 повинна стояти правіше ЦБ2
+       та ближче до сітки, ніж ДГ.`,
+
+            move:
+              `Зв’язуюча виходить між зонами 2 та 3.
+       ЦБ2 зміщується в зону 3.
+       Д2 виходить на атаку в зону 4.
+       ${middle} переходить у зону 5.
+       Д1 займає робочу позицію в зоні 6.
+       ДГ займає робочу позицію в зоні 1.`,
+
+            end:
+              `Д2 атакує із зони 4.
+       ЦБ2 атакує із зони 3.
+       ДГ грає в зоні 1 та може атакувати
+       із задньої лінії.
+       ${middle} грає в зоні 5.
+       Д1 грає в зоні 6.
+       Зв’язуюча виконує передачу
+       та є гравчинею передньої лінії.`,
+          };
+
+          document.getElementById("note").textContent =
+            descriptions[
+            state.phase === "play" ? "move" : state.phase
+            ];
+
+        } else if (
+          state.rotation === 4 &&
+          state.situation === "receive"
+        ) {
+          const middle = state.libero ? "Ліберо" : "ЦБ1";
+
+          const descriptions = {
+            start:
+              `Зв’язуюча та ЦБ2 стоять разом біля
+       правого краю сітки в зоні 2.
+       Зв’язуюча стоїть лівіше ЦБ2.
+       Д1 зміщується на прийом у зону 5.
+       ДГ зміщується назад.
+       ${middle} стоїть попереду та трохи
+       лівіше ДГ, прикриваючи її на прийомі.
+       Д2 приймає в зоні 1.
+       Д1 повинна стояти ближче до сітки,
+       ніж ${middle}.
+       ДГ не бере участі в прийомі.`,
+
+            move:
+              `Зв’язуюча виходить між зонами 2 та 3.
+       ЦБ2 зміщується до центру сітки.
+       Д1 виходить на атаку в зону 4.
+       ${middle} переходить у зону 5.
+       Д2 переходить у зону 6.
+       ДГ переходить у зону 1.`,
+
+            end:
+              `Д1 атакує із зони 4.
+       ЦБ2 атакує із зони 3.
+       Зв’язуюча виконує передачу
+       та є гравчинею передньої лінії.
+       ${middle} грає в зоні 5.
+       Д2 грає в зоні 6.
+       ДГ грає в зоні 1 та може атакувати
+       із задньої лінії.`,
+          };
+
+          document.getElementById("note").textContent =
+            descriptions[
+            state.phase === "play" ? "move" : state.phase
+            ];
+
+        } else if (
+          state.rotation === 5 &&
+          state.situation === "receive"
+        ) {
+          const middle = state.libero ? "Ліберо" : "ЦБ2";
+
+          const descriptions = {
+            start:
+              `Зв’язуюча залишається в зоні 2.
+       ЦБ1 залишається біля сітки в зоні 4.
+       Д1 зміщується із зони 3 у зону 5,
+       прикриваючи діагональну на прийомі.
+       ДГ залишається в зоні 5 позаду Д1.
+       Д2 приймає в зоні 6.
+       ${middle} приймає в зоні 1.
+       Д1 стоїть правіше ЦБ1 та ближче
+       до сітки, ніж Д2.`,
+
+            move:
+              `Зв’язуюча зміщується між зонами 2 та 3.
+       ЦБ1 переходить із зони 4 у зону 3.
+       Д1 виходить на атаку в зону 4.
+       ДГ переходить із зони 5 у зону 1.
+       Д2 залишається в зоні 6.
+       ${middle} переходить із зони 1 у зону 5.`,
+
+            end:
+              `Д1 атакує із зони 4.
+       ЦБ1 атакує із зони 3.
+       Зв’язуюча виконує передачу.
+       ${middle} грає в зоні 5.
+       Д2 грає в зоні 6.
+       ДГ грає в зоні 1 та може атакувати
+       із задньої лінії.`,
+          };
+
+          document.getElementById("note").textContent =
+            descriptions[
+            state.phase === "play" ? "move" : state.phase
+            ];
+
+        } else {
+          document.getElementById("note").textContent =
+            " " +
+            (state.phase === "start"
+              ? "Початкові зони: " +
+              players
+                .map((p) => names[p.shown] + " — " + p.zone)
+                .join("; ")
+              : changes.length
+                ? changes
+                  .map(
+                    (p) =>
+                      full[p.shown] +
+                      ": " +
+                      p.zone +
+                      " → " +
+                      zoneName(p.to)
+                  )
+                  .join("; ") + "."
+                : "Усі залишаються на робочих позиціях.");
+        }
+      }
+      document.getElementById("play").onclick = () => {
+        state.phase = "play";
+        render();
+      };
+      render();
+    </script>
+  </body>
+</html>
