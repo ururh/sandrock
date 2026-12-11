@@ -152,6 +152,95 @@
     gap: 6px;
   }
 }
+#teamEditor {
+  background: #2c2c2c;
+  border: 1px solid #444;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 12px 0;
+}
+
+#teamEditor h3 {
+  margin: 0 0 16px;
+  font-size: 17px;
+}
+
+#teamFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.team-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.team-field label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.team-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  background: #202020;
+  border: 1px solid #555;
+  border-radius: 8px;
+  color: white;
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.team-field input:focus {
+  border-color: orange;
+}
+
+.team-role {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: white;
+  font-weight: 700;
+}
+
+.team-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+#saveTeam {
+  background: #29966b;
+  border-color: #29966b;
+  color: white;
+}
+
+.player text.player-role {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.player text.player-name {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+@media (max-width: 380px) {
+  #teamFields {
+    grid-template-columns: 1fr;
+  }
+}
     </style>
   </head>
 
@@ -160,6 +249,20 @@
       <h1>Sandrock</h1>
       <p>Волейбольна розстановка 5–1</p>
       <nav id="mode"></nav>
+      <nav>
+        <button id="toggleTeam">👥 Склад команди</button>
+      </nav>
+      
+      <div id="teamEditor" hidden>
+        <h3>Склад команди</h3>
+      
+        <div id="teamFields"></div>
+      
+        <div class="team-actions">
+          <button id="saveTeam">Зберегти</button>
+          <button id="resetTeam">Очистити</button>
+        </div>
+      </div>
       <nav id="situation"></nav>
       <label>Розстановка</label>
       <nav id="rotations"></nav>
@@ -208,6 +311,40 @@
         DG: "Діагональна",
         L: "Ліберо",
       };
+      const defaultTeam = {
+          Z: "",
+          D1: "",
+          D2: "",
+          C1: "",
+          C2: "",
+          DG: "",
+          L: "",
+        };
+
+        let teamNames = { ...defaultTeam };
+
+        try {
+          const savedTeam = JSON.parse(
+            localStorage.getItem("sandrockTeam") || "{}"
+          );
+
+          teamNames = {
+            ...defaultTeam,
+            ...savedTeam,
+          };
+        } catch (error) {
+          console.warn("Не вдалося завантажити склад команди");
+        }
+
+        // Захист тексту, який вставляється в SVG
+        function escapeText(value) {
+          return String(value ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
       // Індекси відповідають зонам 1–6. Перехід за годинниковою стрілкою.
       const initial = ["Z", "D1", "C1", "DG", "D2", "C2"];
      const positions = [
@@ -476,7 +613,33 @@
               : (state.phase === "end" || state.phase === "play") && scenario
                 ? p.to
                 : p.from;
-          html += `<g ${state.phase === "play" ? `transform="translate(${p.from[0] - x} ${p.from[1] - y})"` : ""} class="player ${state.focus && state.focus !== p.shown ? "muted" : ""}" data-role="${p.shown}" tabindex="0" role="button" aria-label="${full[p.shown]}"><circle cx="${x}" cy="${y}" r="22" fill="${colors[p.shown]}"/><text x="${x}" y="${y}">${names[p.shown]}</text>${state.phase === "play" ? `<animateTransform
+          html += `<g ${state.phase === "play" ? `transform="translate(${p.from[0] - x} ${p.from[1] - y})"` : ""} class="player ${state.focus && state.focus !== p.shown ? "muted" : ""}" data-role="${p.shown}" tabindex="0" role="button" aria-label="${full[p.shown]}"><circle
+  cx="${x}"
+  cy="${y}"
+  r="${teamNames[p.shown] ? 25 : 22}"
+  fill="${colors[p.shown]}"
+/>
+
+<text
+  class="player-role"
+  x="${x}"
+  y="${teamNames[p.shown] ? y - 7 : y}"
+>
+  ${names[p.shown]}
+</text>
+
+${teamNames[p.shown] ? `
+  <text
+    class="player-name"
+    x="${x}"
+    y="${y + 9}"
+    ${teamNames[p.shown].length > 7
+                ? 'textLength="40" lengthAdjust="spacingAndGlyphs"'
+                : ""}
+  >
+    ${escapeText(teamNames[p.shown])}
+  </text>
+` : ""}${state.phase === "play" ? `<animateTransform
   attributeName="transform"
   type="translate"
   from="${p.from[0] - x} ${p.from[1] - y}"
@@ -505,7 +668,15 @@
         });
         buttons(
           "legend",
-          [[null, "Усі"], ...players.map((p) => [p.shown, full[p.shown]])],
+          [
+            [null, "Усі"],
+            ...players.map((p) => [
+              p.shown,
+              teamNames[p.shown]
+                ? `${full[p.shown]} — ${teamNames[p.shown]}`
+                : full[p.shown],
+            ]),
+          ],
           state.focus,
           (v) => (state.focus = v),
         );
@@ -804,11 +975,109 @@
                 : "Усі залишаються на робочих позиціях.");
         }
       }
-      document.getElementById("play").onclick = () => {
-        state.phase = "play";
+      // Відтворення переміщення
+        document.getElementById("play").onclick = () => {
+          state.phase = "play";
+          render();
+        };
+
+        // Редактор складу команди
+        const teamEditor = document.getElementById("teamEditor");
+        const teamFields = document.getElementById("teamFields");
+
+        const teamRoles = [
+          "Z", "D1", "D2", "C1", "C2", "DG", "L"
+        ];
+
+        function renderTeamFields() {
+          teamFields.innerHTML = teamRoles.map((role) => `
+    <div class="team-field">
+      <label for="team-${role}">
+        <span
+          class="team-role"
+          style="background: ${colors[role]}"
+        >
+          ${names[role]}
+        </span>
+
+        ${full[role]}
+      </label>
+
+      <input
+        id="team-${role}"
+        type="text"
+        maxlength="15"
+        placeholder="Введіть ім’я"
+        value="${escapeText(teamNames[role])}"
+      />
+    </div>
+  `).join("");
+        }
+
+        // Відкрити або закрити редактор
+        document.getElementById("toggleTeam").onclick = () => {
+          if (teamEditor.hidden) {
+            renderTeamFields();
+            teamEditor.hidden = false;
+          } else {
+            teamEditor.hidden = true;
+          }
+        };
+
+        // Зберегти склад
+        document.getElementById("saveTeam").onclick = () => {
+          teamRoles.forEach((role) => {
+            teamNames[role] = document
+              .getElementById(`team-${role}`)
+              .value.trim();
+          });
+
+          try {
+            localStorage.setItem(
+              "sandrockTeam",
+              JSON.stringify(teamNames)
+            );
+          } catch (error) {
+            alert("Імена застосовано, але браузер не дозволив їх зберегти.");
+          }
+
+          teamEditor.hidden = true;
+
+          if (state.phase === "play") {
+            state.phase = "end";
+          }
+
+          render();
+        };
+
+        // Очистити склад
+        document.getElementById("resetTeam").onclick = () => {
+          if (!confirm("Очистити всі імена гравчинь?")) {
+            return;
+          }
+
+          teamNames = Object.fromEntries(
+            teamRoles.map((role) => [role, ""])
+          );
+
+          try {
+            localStorage.setItem(
+              "sandrockTeam",
+              JSON.stringify(teamNames)
+            );
+          } catch (error) {
+            console.warn("Не вдалося зберегти зміни");
+          }
+
+          if (state.phase === "play") {
+            state.phase = "end";
+          }
+
+          renderTeamFields();
+          render();
+        };
+
         render();
-      };
-      render();
     </script>
   </body>
 </html>
